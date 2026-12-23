@@ -20,6 +20,75 @@ async function api(path, options = {}) {
   return data;
 }
 
+async function saveContainer(item) {
+  const draft = containerDrafts[item.id] || {};
+  setContainerError("");
+  try {
+    await api(`/api/admin/cloud-containers/${encodeURIComponent(item.id)}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: item.name,
+        base_url: item.base_url,
+        camera_capacity: Number(item.camera_capacity),
+        supported_classes: draft.supported_classes || [],
+        enabled: draft.enabled ?? item.enabled,
+      }),
+    });
+    setContainerDrafts((current) => ({
+      ...current,
+      [item.id]: { ...current[item.id], dirty: false },
+    }));
+    await refresh();
+  } catch (error) {
+    setContainerError(error.message);
+  }
+}
+
+async function addService(event) {
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  setServiceError("");
+  setServiceSubmitting(true);
+  try {
+    await api("/api/admin/services", {
+      method: "POST",
+      body: JSON.stringify({
+        service_id: form.get("service_id"),
+        display_name: form.get("display_name"),
+        inference_class: form.get("inference_class"),
+        monthly_price_inr: form.get("monthly_price_inr"),
+        enabled_for_new: form.get("enabled_for_new") === "on",
+      }),
+    });
+    formElement.reset();
+    await refresh();
+  } catch (error) {
+    setServiceError(error.message);
+  } finally {
+    setServiceSubmitting(false);
+  }
+}
+
+async function saveService(event, service) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  setServiceError("");
+  try {
+    await api(`/api/admin/services/${encodeURIComponent(service.service_id)}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        display_name: form.get("display_name"),
+        monthly_price_inr: form.get("monthly_price_inr"),
+        enabled_for_new: form.get("enabled_for_new") === "on",
+      }),
+    });
+    await refresh();
+  } catch (error) {
+    setServiceError(error.message);
+  }
+}
+
 function formatDate(value) {
   if (!value) return "Not checked";
   const date = new Date(value);
@@ -199,9 +268,13 @@ function StatusBadge({ value }) {
 function Dashboard({ user, onSignOut }) {
   const [containers, setContainers] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [services, setServices] = useState([]);
+  const [containerDrafts, setContainerDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [adminError, setAdminError] = useState("");
   const [containerError, setContainerError] = useState("");
+  const [serviceError, setServiceError] = useState("");
+  const [serviceSubmitting, setServiceSubmitting] = useState(false);
   const [query, setQuery] = useState("");
   const [containerSubmitting, setContainerSubmitting] = useState(false);
   const [notificationState, setNotificationState] = useState({});
@@ -210,12 +283,24 @@ function Dashboard({ user, onSignOut }) {
   const refresh = useCallback(async () => {
     setAdminError("");
     try {
-      const [containerData, customerData] = await Promise.all([
+      const [containerData, customerData, serviceData] = await Promise.all([
         api("/api/admin/cloud-containers"),
         api("/api/admin/customers"),
+        api("/api/admin/services"),
       ]);
       setContainers(containerData.containers);
       setCustomers(customerData.customers);
+      setServices(serviceData.services);
+      setContainerDrafts((current) => Object.fromEntries(containerData.containers.map((item) => [
+        item.id,
+        current[item.id]?.dirty
+          ? current[item.id]
+          : {
+              supported_classes: item.supported_classes || [],
+              enabled: item.enabled,
+              dirty: false,
+            },
+      ])));
     } catch (error) {
       setAdminError(error.message);
     } finally {
@@ -344,6 +429,7 @@ function Dashboard({ user, onSignOut }) {
         <div className="sidebar-label">WORKSPACE</div>
         <a className="nav-item active" href="#overview"><span>◈</span> Overview</a>
         <a className="nav-item" href="#capacity"><span>▤</span> Cloud capacity</a>
+        <a className="nav-item" href="#services"><span>₹</span> Services & pricing</a>
         <a className="nav-item" href="#customers"><span>◎</span> Customers</a>
         <div className="sidebar-footer">
           <div className="user-avatar">{(user.name || user.email || "A").slice(0, 1).toUpperCase()}</div>
@@ -470,12 +556,13 @@ function Dashboard({ user, onSignOut }) {
                     <th>Container</th>
                     <th>Status</th>
                     <th>Camera capacity</th>
+                    <th>Capabilities</th>
                     <th>Last health check</th>
                   </tr>
                 </thead>
                 <tbody>
                   {!loading && containers.length === 0 ? (
-                    <tr><td className="empty-cell" colSpan="4">No cloud containers registered.</td></tr>
+                    <tr><td className="empty-cell" colSpan="5">No cloud containers registered.</td></tr>
                   ) : containers.map((item) => (
                     <tr key={item.id}>
                       <td>
@@ -484,12 +571,136 @@ function Dashboard({ user, onSignOut }) {
                       </td>
                       <td><StatusBadge value={item.health_status} /></td>
                       <td>{Number(item.assigned_cameras || 0)} / {item.camera_capacity}</td>
+                      <td>
+                        <label className="field-hint">Enabled</label>
+                        <input
+                          type="checkbox"
+                          checked={containerDrafts[item.id]?.enabled ?? item.enabled}
+                          onChange={(event) => setContainerDrafts((current) => ({
+                            ...current,
+                            [item.id]: {
+                              ...current[item.id],
+                              enabled: event.target.checked,
+                              dirty: true,
+                            },
+                          }))}
+                        />
+                        <label className="field-hint">Enabled inference classes</label>
+                        <select
+                          multiple
+                          size="4"
+                          value={containerDrafts[item.id]?.supported_classes || []}
+                          onChange={(event) => setContainerDrafts((current) => ({
+                            ...current,
+                            [item.id]: {
+                              ...current[item.id],
+                              supported_classes: Array.from(
+                                event.target.selectedOptions,
+                                (option) => option.value
+                              ),
+                              dirty: true,
+                            },
+                          }))}
+                        >
+                          {(item.reported_classes || []).map((inferenceClass) => (
+                            <option key={inferenceClass} value={inferenceClass}>{inferenceClass}</option>
+                          ))}
+                        </select>
+                        <span className="table-subtext">
+                          Runtime reports: {(item.reported_classes || []).join(", ") || "none"}
+                        </span>
+                        <button className="button secondary compact" type="button" onClick={() => saveContainer(item)}>
+                          Save
+                        </button>
+                      </td>
                       <td>{formatDate(item.last_health_check)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          </article>
+        </section>
+
+        <section className="content-grid" id="services">
+          <article className="panel register-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">CATALOG</p>
+                <h2>Add detection service</h2>
+              </div>
+            </div>
+            <p className="panel-description">
+              New services remain unavailable for purchase until an enabled inference container reports the matching inference class.
+            </p>
+            <form className="form-stack" onSubmit={addService}>
+              <label>Service ID<input name="service_id" required pattern="[a-z][a-z0-9_]{0,99}" /></label>
+              <label>Display name<input name="display_name" required maxLength="150" /></label>
+              <label>Inference class<input name="inference_class" required pattern="[a-z][a-z0-9_]{0,99}" /></label>
+              <label>INR per camera per month<input name="monthly_price_inr" type="number" min="1" step="0.01" required /></label>
+              <label className="inline-checkbox"><input name="enabled_for_new" type="checkbox" defaultChecked /> Available for new subscriptions</label>
+              {serviceError && <p className="alert error" role="alert">{serviceError}</p>}
+              <button className="button primary" type="submit" disabled={serviceSubmitting}>
+                {serviceSubmitting ? "Adding…" : "Add service"}
+              </button>
+            </form>
+          </article>
+
+          <article className="panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">PRICING</p>
+                <h2>Service catalog</h2>
+              </div>
+              <span className="counter">{services.length} services</span>
+            </div>
+            {serviceError && <p className="alert error" role="alert">{serviceError}</p>}
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>Service</th><th>Monthly price / camera</th><th>Sale</th><th>Runtime</th><th /></tr>
+                </thead>
+                <tbody>
+                  {services.map((service) => (
+                    <tr key={service.service_id}>
+                      <td>
+                        <strong>{service.display_name}</strong>
+                        <span className="table-subtext">{service.service_id} → {service.inference_class}</span>
+                      </td>
+                      <td colSpan="4">
+                        <form className="service-edit" onSubmit={(event) => saveService(event, service)}>
+                          <input
+                            name="display_name"
+                            aria-label={`${service.service_id} display name`}
+                            defaultValue={service.display_name}
+                            required
+                            maxLength="150"
+                          />
+                          <input
+                            name="monthly_price_inr"
+                            aria-label={`${service.service_id} monthly INR price`}
+                            type="number"
+                            min="1"
+                            step="0.01"
+                            defaultValue={Number(service.monthly_price_inr).toFixed(2)}
+                            required
+                          />
+                          <label className="inline-checkbox">
+                            <input name="enabled_for_new" type="checkbox" defaultChecked={service.enabled_for_new} />
+                            {service.enabled_for_new ? "Listed" : "Retired"}
+                          </label>
+                          <StatusBadge value={service.available_for_new ? "ready" : "unavailable"} />
+                          <button className="button secondary compact" type="submit">Save</button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="panel-description">
+              Edits affect future plan changes only. Existing subscription and checkout price snapshots are retained; retired services remain available to current subscribers.
+            </p>
           </article>
         </section>
 
