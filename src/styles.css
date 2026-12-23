@@ -20,7 +20,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg); }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .65; }
 a { color: inherit; text-decoration: none; }
@@ -104,6 +104,12 @@ input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px #638cff20; }
 .register-panel .form-stack { gap: 12px; }
 .register-panel .form-stack label { gap: 6px; }
 .register-panel .form-stack input { padding: 9px 10px; font-size: .77rem; }
+.inline-checkbox { display: inline-flex !important; align-items: center; gap: 7px !important; }
+.inline-checkbox input, td input[type="checkbox"] { width: auto; accent-color: var(--blue); }
+td select { width: 100%; min-width: 150px; margin: 5px 0; padding: 6px; border: 1px solid #2a3a54; border-radius: 7px; color: var(--text); background: #0c1524; font-size: .7rem; }
+.service-edit { display: flex; min-width: 560px; align-items: center; gap: 8px; }
+.service-edit input:not([type="checkbox"]) { min-width: 100px; flex: 1; padding: 8px; border: 1px solid #2a3a54; border-radius: 7px; color: var(--text); background: #0c1524; font-size: .72rem; }
+.service-edit input[name="monthly_price_inr"] { max-width: 130px; }
 .counter { padding: 6px 9px; border: 1px solid #293953; border-radius: 7px; color: #9caac0; background: #142037; font-size: .68rem; white-space: nowrap; }
 .table-scroll { width: 100%; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
