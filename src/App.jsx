@@ -200,6 +200,7 @@ function Dashboard({ user, onSignOut }) {
   const [containers, setContainers] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [services, setServices] = useState([]);
+  const [classAliases, setClassAliases] = useState([]);
   const [containerDrafts, setContainerDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [adminError, setAdminError] = useState("");
@@ -215,14 +216,16 @@ function Dashboard({ user, onSignOut }) {
   const refresh = useCallback(async () => {
     setAdminError("");
     try {
-      const [containerData, customerData, serviceData] = await Promise.all([
+      const [containerData, customerData, serviceData, aliasData] = await Promise.all([
         api("/api/admin/cloud-containers"),
         api("/api/admin/customers"),
         api("/api/admin/services"),
+        api("/api/admin/class-aliases"),
       ]);
       setContainers(containerData.containers);
       setCustomers(customerData.customers);
       setServices(serviceData.services);
+      setClassAliases(aliasData.aliases || []);
       setContainerDrafts((current) => Object.fromEntries(containerData.containers.map((item) => [
         item.id,
         current[item.id]?.dirty
@@ -381,6 +384,22 @@ function Dashboard({ user, onSignOut }) {
           display_name: form.get("display_name"),
           monthly_price_inr: form.get("monthly_price_inr"),
           enabled_for_new: form.get("enabled_for_new") === "on",
+        }),
+      });
+      await refresh();
+    } catch (error) {
+      setServiceError(error.message);
+    }
+  }
+
+  async function saveAlias(alias, canonicalClass, enabled) {
+    setServiceError("");
+    try {
+      await api(`/api/admin/class-aliases/${encodeURIComponent(alias.alias)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          canonical_class: canonicalClass,
+          enabled,
         }),
       });
       await refresh();
@@ -755,6 +774,48 @@ function Dashboard({ user, onSignOut }) {
             <p className="panel-description">
               Edits affect future plan changes only. Existing subscription and checkout price snapshots are retained; retired services remain available to current subscribers.
             </p>
+          </article>
+          <article className="panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">CLASS MAPPING</p>
+                <h2>Aliases & canonical classes</h2>
+              </div>
+              <span className="counter">{classAliases.length} aliases</span>
+            </div>
+            <p className="panel-description">
+              Aliases are normalized to one canonical runtime/verifier class. Changes apply to future requests and cloud mapping refreshes.
+            </p>
+            <div className="alias-list">
+              {classAliases.map((item) => (
+                <form
+                  className="alias-edit"
+                  key={item.alias}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    saveAlias(
+                      item,
+                      form.get("canonical_class"),
+                      form.get("enabled") === "on"
+                    );
+                  }}
+                >
+                  <strong>{item.alias}</strong>
+                  <input
+                    name="canonical_class"
+                    defaultValue={item.canonical_class}
+                    required
+                    pattern="[a-z][a-z0-9_]{0,99}"
+                  />
+                  <label className="inline-checkbox">
+                    <input name="enabled" type="checkbox" defaultChecked={item.enabled !== false} />
+                    Enabled
+                  </label>
+                  <button className="button secondary compact" type="submit">Save</button>
+                </form>
+              ))}
+            </div>
           </article>
         </section>}
 
