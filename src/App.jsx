@@ -20,75 +20,6 @@ async function api(path, options = {}) {
   return data;
 }
 
-async function saveContainer(item) {
-  const draft = containerDrafts[item.id] || {};
-  setContainerError("");
-  try {
-    await api(`/api/admin/cloud-containers/${encodeURIComponent(item.id)}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        name: item.name,
-        base_url: item.base_url,
-        camera_capacity: Number(item.camera_capacity),
-        supported_classes: draft.supported_classes || [],
-        enabled: draft.enabled ?? item.enabled,
-      }),
-    });
-    setContainerDrafts((current) => ({
-      ...current,
-      [item.id]: { ...current[item.id], dirty: false },
-    }));
-    await refresh();
-  } catch (error) {
-    setContainerError(error.message);
-  }
-}
-
-async function addService(event) {
-  event.preventDefault();
-  const formElement = event.currentTarget;
-  const form = new FormData(formElement);
-  setServiceError("");
-  setServiceSubmitting(true);
-  try {
-    await api("/api/admin/services", {
-      method: "POST",
-      body: JSON.stringify({
-        service_id: form.get("service_id"),
-        display_name: form.get("display_name"),
-        inference_class: form.get("inference_class"),
-        monthly_price_inr: form.get("monthly_price_inr"),
-        enabled_for_new: form.get("enabled_for_new") === "on",
-      }),
-    });
-    formElement.reset();
-    await refresh();
-  } catch (error) {
-    setServiceError(error.message);
-  } finally {
-    setServiceSubmitting(false);
-  }
-}
-
-async function saveService(event, service) {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  setServiceError("");
-  try {
-    await api(`/api/admin/services/${encodeURIComponent(service.service_id)}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        display_name: form.get("display_name"),
-        monthly_price_inr: form.get("monthly_price_inr"),
-        enabled_for_new: form.get("enabled_for_new") === "on",
-      }),
-    });
-    await refresh();
-  } catch (error) {
-    setServiceError(error.message);
-  }
-}
-
 function formatDate(value) {
   if (!value) return "Not checked";
   const date = new Date(value);
@@ -279,6 +210,7 @@ function Dashboard({ user, onSignOut }) {
   const [containerSubmitting, setContainerSubmitting] = useState(false);
   const [notificationState, setNotificationState] = useState({});
   const [signingOut, setSigningOut] = useState(false);
+  const [activeSection, setActiveSection] = useState("overview");
 
   const refresh = useCallback(async () => {
     setAdminError("");
@@ -310,7 +242,7 @@ function Dashboard({ user, onSignOut }) {
 
   useEffect(() => {
     refresh();
-    const interval = window.setInterval(refresh, 30000);
+    const interval = window.setInterval(refresh, 300);
     return () => window.clearInterval(interval);
   }, [refresh]);
 
@@ -325,6 +257,18 @@ function Dashboard({ user, onSignOut }) {
     (total, item) => total + Number(item.camera_capacity || 0),
     0
   );
+  const sectionTitles = {
+    overview: "Overview",
+    capacity: "Cloud capacity",
+    services: "Services & pricing",
+    customers: "Customers",
+  };
+  const sectionDescriptions = {
+    overview: "Infrastructure, customer status, and cloud capacity.",
+    capacity: "Register inference containers and manage their capabilities.",
+    services: "Manage detection services and per-camera monthly pricing.",
+    customers: "Review customer status and send support messages.",
+  };
   const visibleCustomers = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return customers;
@@ -340,6 +284,15 @@ function Dashboard({ user, onSignOut }) {
         .some((value) => String(value).toLowerCase().includes(term))
     );
   }, [customers, query]);
+  const availableInferenceClasses = useMemo(
+    () => [...new Set(
+      services
+        .map((service) => service.inference_class)
+        .filter(Boolean)
+        .map((inferenceClass) => String(inferenceClass).trim().toLowerCase())
+    )].sort(),
+    [services]
+  );
 
   async function addContainer(event) {
     event.preventDefault();
@@ -355,6 +308,7 @@ function Dashboard({ user, onSignOut }) {
           name: form.get("name"),
           base_url: form.get("base_url"),
           camera_capacity: Number(form.get("camera_capacity")),
+          supported_classes: form.getAll("supported_classes"),
         }),
       });
         formElement.reset();
@@ -363,6 +317,75 @@ function Dashboard({ user, onSignOut }) {
       setContainerError(error.message);
     } finally {
       setContainerSubmitting(false);
+    }
+  }
+
+  async function saveContainer(item) {
+    const draft = containerDrafts[item.id] || {};
+    setContainerError("");
+    try {
+      await api(`/api/admin/cloud-containers/${encodeURIComponent(item.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: item.name,
+          base_url: item.base_url,
+          camera_capacity: Number(item.camera_capacity),
+          supported_classes: draft.supported_classes || [],
+          enabled: draft.enabled ?? item.enabled,
+        }),
+      });
+      setContainerDrafts((current) => ({
+        ...current,
+        [item.id]: { ...current[item.id], dirty: false },
+      }));
+      await refresh();
+    } catch (error) {
+      setContainerError(error.message);
+    }
+  }
+
+  async function addService(event) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setServiceError("");
+    setServiceSubmitting(true);
+    try {
+      await api("/api/admin/services", {
+        method: "POST",
+        body: JSON.stringify({
+          service_id: form.get("service_id"),
+          display_name: form.get("display_name"),
+          inference_class: form.get("inference_class"),
+          monthly_price_inr: form.get("monthly_price_inr"),
+          enabled_for_new: form.get("enabled_for_new") === "on",
+        }),
+      });
+      formElement.reset();
+      await refresh();
+    } catch (error) {
+      setServiceError(error.message);
+    } finally {
+      setServiceSubmitting(false);
+    }
+  }
+
+  async function saveService(event, service) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setServiceError("");
+    try {
+      await api(`/api/admin/services/${encodeURIComponent(service.service_id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          display_name: form.get("display_name"),
+          monthly_price_inr: form.get("monthly_price_inr"),
+          enabled_for_new: form.get("enabled_for_new") === "on",
+        }),
+      });
+      await refresh();
+    } catch (error) {
+      setServiceError(error.message);
     }
   }
 
@@ -427,10 +450,24 @@ function Dashboard({ user, onSignOut }) {
           <span>VigorVision <small>ADMIN CONSOLE</small></span>
         </a>
         <div className="sidebar-label">WORKSPACE</div>
-        <a className="nav-item active" href="#overview"><span>◈</span> Overview</a>
-        <a className="nav-item" href="#capacity"><span>▤</span> Cloud capacity</a>
-        <a className="nav-item" href="#services"><span>₹</span> Services & pricing</a>
-        <a className="nav-item" href="#customers"><span>◎</span> Customers</a>
+        <nav className="sidebar-nav" aria-label="Admin sections">
+          {[
+            ["overview", "◈", "Overview"],
+            ["capacity", "▤", "Cloud capacity"],
+            ["services", "₹", "Services & pricing"],
+            ["customers", "◎", "Customers"],
+          ].map(([section, icon, label]) => (
+            <button
+              className={`nav-item ${activeSection === section ? "active" : ""}`}
+              type="button"
+              key={section}
+              aria-current={activeSection === section ? "page" : undefined}
+              onClick={() => setActiveSection(section)}
+            >
+              <span>{icon}</span> {label}
+            </button>
+          ))}
+        </nav>
         <div className="sidebar-footer">
           <div className="user-avatar">{(user.name || user.email || "A").slice(0, 1).toUpperCase()}</div>
           <div className="user-details">
@@ -454,8 +491,8 @@ function Dashboard({ user, onSignOut }) {
         <header className="page-header">
           <div>
             <p className="eyebrow">OPERATIONS</p>
-            <h1>Overview</h1>
-            <p className="muted">Infrastructure, customer status, and cloud capacity.</p>
+            <h1>{sectionTitles[activeSection]}</h1>
+            <p className="muted">{sectionDescriptions[activeSection]}</p>
           </div>
           <div className="header-actions">
             <span className="live-indicator"><i /> Live · refreshes every 30s</span>
@@ -470,23 +507,25 @@ function Dashboard({ user, onSignOut }) {
 
         {adminError && <p className="alert error" role="alert">{adminError}</p>}
 
-        <section className="metrics-grid" id="overview" aria-label="Platform summary">
-          <Metric label="Customer accounts" value={customers.length} detail="Registered customers" />
-          <Metric
-            label="Healthy containers"
-            value={`${healthyContainers} / ${containers.length}`}
-            detail="Ready for assignments"
-            tone="green"
-          />
-          <Metric
-            label="Camera capacity"
-            value={`${assignedCameras} / ${totalCapacity}`}
-            detail="Assigned / available capacity"
-            tone="violet"
-          />
-        </section>
+        {activeSection === "overview" && (
+          <section className="metrics-grid" id="overview" aria-label="Platform summary">
+            <Metric label="Customer accounts" value={customers.length} detail="Registered customers" />
+            <Metric
+              label="Healthy containers"
+              value={`${healthyContainers} / ${containers.length}`}
+              detail="Ready for assignments"
+              tone="green"
+            />
+            <Metric
+              label="Camera capacity"
+              value={`${assignedCameras} / ${totalCapacity}`}
+              detail="Assigned / available capacity"
+              tone="violet"
+            />
+          </section>
+        )}
 
-        <section className="content-grid" id="capacity">
+        {activeSection === "capacity" && <section className="content-grid" id="capacity">
           <article className="panel register-panel">
             <div className="panel-heading">
               <div>
@@ -534,6 +573,21 @@ function Dashboard({ user, onSignOut }) {
                   placeholder="e.g. 120"
                 />
               </label>
+              <fieldset className="inference-class-picker">
+                <legend>Available inference classes</legend>
+                {availableInferenceClasses.length ? availableInferenceClasses.map((inferenceClass) => (
+                  <label key={inferenceClass} className="inline-checkbox">
+                    <input
+                      name="supported_classes"
+                      type="checkbox"
+                      value={inferenceClass}
+                    />
+                    {inferenceClass}
+                  </label>
+                )) : (
+                  <p className="panel-description">Add a service first to list its inference class.</p>
+                )}
+              </fieldset>
               {containerError && <p className="alert error" role="alert">{containerError}</p>}
               <button className="button primary" type="submit" disabled={containerSubmitting}>
                 {containerSubmitting ? "Registering…" : "Register container"}
@@ -620,9 +674,9 @@ function Dashboard({ user, onSignOut }) {
               </table>
             </div>
           </article>
-        </section>
+        </section>}
 
-        <section className="content-grid" id="services">
+        {activeSection === "services" && <section className="content-grid" id="services">
           <article className="panel register-panel">
             <div className="panel-heading">
               <div>
@@ -702,9 +756,9 @@ function Dashboard({ user, onSignOut }) {
               Edits affect future plan changes only. Existing subscription and checkout price snapshots are retained; retired services remain available to current subscribers.
             </p>
           </article>
-        </section>
+        </section>}
 
-        <section className="panel customer-panel" id="customers">
+        {activeSection === "customers" && <section className="panel customer-panel" id="customers">
           <div className="panel-heading customer-heading">
             <div>
               <p className="eyebrow">CUSTOMER SUCCESS</p>
@@ -801,7 +855,7 @@ function Dashboard({ user, onSignOut }) {
               </tbody>
             </table>
           </div>
-        </section>
+        </section>}
         <footer className="page-footer">VigorVision Company Administration</footer>
       </main>
     </div>
