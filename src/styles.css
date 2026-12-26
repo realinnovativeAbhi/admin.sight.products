@@ -41,6 +41,11 @@ h1, h2 { font-family: Manrope, "Segoe UI", sans-serif; }
 .setup-note { margin: -8px 0 18px; color: var(--muted); font-size: .83rem; line-height: 1.5; }
 .form-stack { display: grid; gap: 16px; }
 .form-stack label { display: grid; gap: 7px; color: #c1ccdc; font-size: .8rem; font-weight: 600; }
+.alias-list { display: grid; gap: 8px; }
+.alias-edit { display: grid; grid-template-columns: minmax(120px, .8fr) minmax(160px, 1fr) auto auto; align-items: center; gap: 8px; padding: 8px; border: 1px solid #293955; border-radius: 8px; background: #0d1728; }
+.alias-edit strong { color: #dce5f3; font-size: .75rem; }
+.alias-edit input { padding: 8px 9px; border: 1px solid #2a3a54; border-radius: 7px; color: var(--text); background: #0c1524; }
+.alias-edit .inline-checkbox { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .inference-class-picker { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid #2a3a54; border-radius: 8px; }
 .inference-class-picker legend { padding: 0 5px; color: #c1ccdc; font-size: .8rem; font-weight: 700; }
 .inference-class-picker .inline-checkbox { display: flex; align-items: center; gap: 8px; }
